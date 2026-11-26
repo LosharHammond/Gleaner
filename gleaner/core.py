@@ -1122,13 +1122,24 @@ class BrowserSession:
     page: Page
     mode: str
     owns_context: bool
+    reopen: Any = None   # async () -> BrowserSession: reconnects/relaunches the browser after it was closed
 
     async def ensure_page(self, capture: NetworkCapture) -> Page:
-        """Re-open a tab if the user closed ours."""
+        """Re-open a tab if the user closed ours; reconnect if the whole browser went away."""
         if self.page.is_closed():
-            self.page = await self.context.new_page()
+            try:
+                self.page = await self.context.new_page()
+            except PlaywrightError:
+                await self.revive()
         capture.attach(self.page)
         return self.page
+
+    async def revive(self) -> None:
+        """Replace this session's browser/context/page with fresh ones (same object, so guards keep working)."""
+        if self.reopen is None:
+            raise FetchError("the browser window was closed")
+        fresh = await self.reopen()
+        self.context, self.page, self.mode, self.owns_context = fresh.context, fresh.page, fresh.mode, fresh.owns_context
 
     async def close(self) -> None:
         try:
@@ -1169,7 +1180,9 @@ async def open_session(pw: Playwright, args: argparse.Namespace) -> BrowserSessi
             )
             raise SessionError(f"Could not launch browser: {str(exc).splitlines()[0]}\n{hint}") from exc
         page = context.pages[0] if context.pages else await context.new_page()
-        return BrowserSession(context, page, "profile", True)
+        session = BrowserSession(context, page, "profile", True)
+        session.reopen = lambda: open_session(pw, args)
+        return session
 
     try:
         browser = await pw.chromium.connect_over_cdp(args.cdp_url, timeout=15_000)
@@ -1179,7 +1192,9 @@ async def open_session(pw: Playwright, args: argparse.Namespace) -> BrowserSessi
         ) from exc
     context = browser.contexts[0] if browser.contexts else await browser.new_context()
     page = await context.new_page()
-    return BrowserSession(context, page, "cdp", False)
+    session = BrowserSession(context, page, "cdp", False)
+    session.reopen = lambda: open_session(pw, args)
+    return session
 
 
 async def safe_title(page: Page) -> str:
@@ -1407,6 +1422,31 @@ async def fetch_chapter(
     return record, report
 
 
+BROWSER_GONE_RE = re.compile(r"has been closed|target closed|connection closed|browser closed|has disconnected|"
+                             r"target crashed|session closed|browser was closed|websocket", re.I)
+
+
+def browser_gone(exc: BaseException) -> bool:
+    """True when an error means Chrome itself was closed, crashed or disconnected (not a problem with the page)."""
+    return isinstance(exc, SessionError) or bool(BROWSER_GONE_RE.search(str(exc)))
+
+
+async def recover_browser(session: BrowserSession, ui: Any) -> None:
+    """Reconnect to Chrome (restarting it when possible). Waits up to 10 minutes for the user to reopen it."""
+    ui.log("↻ Chrome was closed or disconnected — reconnecting…")
+    for attempt in range(40):
+        try:
+            await session.revive()
+            ui.log("✓ Reconnected to Chrome — continuing.")
+            return
+        except (SessionError, PlaywrightError, FetchError) as exc:
+            if attempt == 0:
+                ui.log(f"↻ Chrome isn't reachable yet ({str(exc).splitlines()[0][:90]}). Start it again — "
+                       "the download continues as soon as it's back (checking every 15 s).")
+            await ui.countdown(15, "Waiting for Chrome")
+    raise FetchError("Chrome didn't come back within 10 minutes")
+
+
 async def fetch_with_retries(
     session: BrowserSession,
     capture: NetworkCapture,
@@ -1416,23 +1456,30 @@ async def fetch_with_retries(
     ui: RunUI,
 ) -> ChapterRecord:
     last_error: Exception | None = None
-    for attempt in range(args.retries + 1):
+    attempt = 0
+    reconnects = 0
+    while attempt <= args.retries:
         try:
             ui.set_status(f"Fetching chapter {ref.number}", f"attempt {attempt + 1}/{args.retries + 1}")
             record, _report = await fetch_chapter(session, capture, guard, ref, args)
             return record
         except ChapterNotFound:
             raise
-        except (FetchError, PlaywrightError) as exc:
+        except (FetchError, PlaywrightError, SessionError) as exc:
+            if browser_gone(exc) and reconnects < 5:
+                reconnects += 1           # a closed browser doesn't use up this chapter's retries
+                await recover_browser(session, ui)
+                continue
             last_error = exc
             if attempt >= args.retries:
                 break
-            backoff = args.backoff * (2**attempt) + random.uniform(0, 1)
+            attempt += 1
+            backoff = args.backoff * (2 ** (attempt - 1)) + random.uniform(0, 1)
             if isinstance(exc, RateLimited):
-                backoff = max(backoff, 60.0 * (attempt + 1))
+                backoff = max(backoff, 60.0 * attempt)
             message = str(exc).splitlines()[0][:160]
             ui.log(f"[yellow]  ↻ chapter {ref.number}: {escape(message)} — retrying in {backoff:.0f}s[/yellow]")
-            await ui.countdown(backoff, f"[yellow]Retry {attempt + 1}/{args.retries} for chapter {ref.number}")
+            await ui.countdown(backoff, f"[yellow]Retry {attempt}/{args.retries} for chapter {ref.number}")
     raise FetchError(f"failed after {args.retries + 1} attempts: {str(last_error).splitlines()[0] if last_error else '?'}")
 
 
@@ -1696,7 +1743,6 @@ async def run(args: argparse.Namespace, console: Console) -> int:
         console.print(f"[yellow]Minimum delay lowered to {args.min_delay:.1f}s — please be gentle with the site.[/yellow]")
 
     failed: list[tuple[int, str]] = []
-    downloaded = skipped = 0
     from .awake import keep_awake
 
     with keep_awake:

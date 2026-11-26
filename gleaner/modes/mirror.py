@@ -70,7 +70,7 @@ async def run_mirror(ctx: JobContext) -> None:
         await ctx.pace("mirror", f"Next page ({number}/{max_pages})")
         ctx.ui.unit(label, "active")
         try:
-            await with_retries(ctx, f"page {number}", lambda u=url: ps.goto(u))
+            await with_retries(ctx, f"page {number}", lambda u=url: ps.goto(u), session=ps.session)
         except FetchError as exc:
             ctx.ui.unit(label, "fail")
             ctx.ui.log(f"✗ {url}: {exc}", "error")

@@ -134,6 +134,8 @@ class JobUI:
             self.job.done += 1
         if state == "fail" and previous != "fail":
             self.job.failed += 1
+        if previous == "fail" and state in ("ok", "skip"):
+            self.job.failed = max(0, self.job.failed - 1)   # a later retry succeeded
         self._emit()
 
 

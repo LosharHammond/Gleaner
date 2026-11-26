@@ -99,7 +99,7 @@ async def run_articles(ctx: JobContext) -> None:
                 ps = PageSession(session, ctx.ui)
             await ctx.pace("articles", f"Next article ({index}/{len(entries)})")
             try:
-                data = await with_retries(ctx, f"article {index}", lambda u=entry["url"]: read_article(ps, u))  # type: ignore[arg-type]
+                data = await with_retries(ctx, f"article {index}", lambda u=entry["url"]: read_article(ps, u), session=ps.session)  # type: ignore[arg-type]
             except FetchError as exc:
                 ctx.ui.unit(label, "fail")
                 ctx.ui.log(f"✗ {entry['url']}: {exc}", "error")

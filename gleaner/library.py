@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
-TEXT_KINDS = {"book", "articles", "wiki", "mirror"}
+TEXT_KINDS = {"book", "articles", "wiki", "mirror", "brief"}
 FILE_KINDS = {"files", "podcast", "media", "archive"}
 LINK_KINDS = {"links"}          # saved cards that play in the platform's own player (nothing downloaded)
 ALL_KINDS = TEXT_KINDS | FILE_KINDS | LINK_KINDS
@@ -44,6 +44,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "youtube_api_key": "",
     "discover_language": "en",
     "discover_sources": {},
+    "llm_provider": "none",        # none | anthropic | openai (any OpenAI-compatible endpoint, e.g. Ollama)
+    "llm_api_key": "",
+    "llm_base_url": "",
+    "llm_model": "",
 }
 
 _lock = threading.RLock()

@@ -218,21 +218,31 @@ async def fetch_wtr(ps: PageSession, ref: dict[str, Any]) -> dict[str, Any]:
     return {"title": record.title, "url": record.url, "paragraphs": record.paragraphs, "source": record.source}
 
 
-async def with_retries(ctx: JobContext, label: str, attempt_fn: Any) -> Any:
+async def with_retries(ctx: JobContext, label: str, attempt_fn: Any, session: Any = None) -> Any:
+    """Run ``attempt_fn`` with retries. If Chrome itself was closed, reconnect first without using up a retry."""
     retries = int(ctx.settings.get("retries", 3))
     last: Exception | None = None
-    for attempt in range(retries + 1):
+    attempt = 0
+    reconnects = 0
+    while attempt <= retries:
         try:
             return await attempt_fn()
         except ChapterNotFound:
             raise
-        except (FetchError, PlaywrightError) as exc:
+        except (FetchError, PlaywrightError, core.SessionError) as exc:
+            if session is not None and core.browser_gone(exc) and reconnects < 5:
+                reconnects += 1
+                await core.recover_browser(session, ctx.ui)
+                continue
+            if isinstance(exc, core.SessionError):
+                raise FetchError(str(exc)) from exc
             last = exc
             if attempt >= retries:
                 break
             wait = 10.0 * (2 ** attempt) + random.random()
+            attempt += 1
             if isinstance(exc, RateLimited):
-                wait = max(wait, 60.0 * (attempt + 1))
+                wait = max(wait, 60.0 * attempt)
             ctx.ui.log(f"↻ {label}: {str(exc).splitlines()[0][:140]} — retrying in {wait:.0f}s", "warn")
             await ctx.ui.countdown(wait, f"Retrying {label}")
     raise FetchError(f"{str(last).splitlines()[0] if last else 'failed'} (after {retries + 1} tries)")
@@ -288,7 +298,7 @@ async def run_book(ctx: JobContext) -> None:
         if cached and time.time() - cached[0] < 900:
             plan = cached[1]
         else:
-            plan = await with_retries(ctx, "contents page", lambda: analyze(ps, url))
+            plan = await with_retries(ctx, "contents page", lambda: analyze(ps, url), session=ps.session)
         item = plan_to_item(library, plan, item)
         await save_cover(ps, library, item, plan.cover_url)
         library.save(item)
@@ -320,22 +330,33 @@ async def run_book(ctx: JobContext) -> None:
         states = {str(r["n"]): "skip" for r in targets if not overwrite and library.has_chapter(item.id, r["n"])}
         ctx.ui.set_units(labels, states)
         ctx.job.done = len(states)
-        for ref in targets:
+        failed_refs: list[dict[str, Any]] = []
+
+        async def get(ref: dict[str, Any]) -> bool:
             label = str(ref["n"])
-            if label in states:
-                continue
             await ctx.pace("book", f"Next: chapter {ref['n']}")
             ctx.ui.unit(label, "active")
             ctx.ui.set_status(f"Downloading chapter {ref['n']}")
             try:
-                data, _ = await with_retries(ctx, f"chapter {ref['n']}", lambda ref=ref: fetch_one(ref))
+                data, _ = await with_retries(ctx, f"chapter {ref['n']}", lambda ref=ref: fetch_one(ref), session=ps.session)
             except FetchError as exc:
                 ctx.ui.unit(label, "fail")
                 ctx.ui.log(f"✗ Chapter {ref['n']}: {exc}", "error")
-                continue
+                return False
             library.write_chapter(item.id, ref["n"], data)
             ctx.ui.unit(label, "ok")
             ctx.ui.log(f"✓ {data['title']} — {sum(len(p) for p in data['paragraphs']):,} characters")
+            return True
+
+        for ref in targets:
+            if str(ref["n"]) in states:
+                continue
+            if not await get(ref):
+                failed_refs.append(ref)
+        if failed_refs and len(failed_refs) < len(targets):
+            ctx.ui.log(f"↻ Giving the {len(failed_refs)} chapter(s) that failed one more try…")
+            for ref in failed_refs:
+                await get(ref)
     else:  # follow "Next" links
         numbers = library.chapter_numbers(item.id)
         refs = {r["n"]: r for r in item.data.get("refs", [])}
@@ -356,7 +377,7 @@ async def run_book(ctx: JobContext) -> None:
             ctx.ui.unit(str(n), "active")
             try:
                 data, next_url = await with_retries(ctx, f"chapter {n}",
-                                                    lambda u=url_now, k=n: fetch_generic(ps, u, k, None))
+                                                    lambda u=url_now, k=n: fetch_generic(ps, u, k, None), session=ps.session)
             except FetchError as exc:
                 ctx.ui.unit(str(n), "fail")
                 ctx.ui.log(f"✗ Chapter {n}: {exc}", "error")

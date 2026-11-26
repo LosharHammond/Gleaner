@@ -13,7 +13,7 @@ from .epub_builder import EpubChapter, EpubMetadata, build_epub, clean_xml_text,
 from .library import TEXT_KINDS, Item, Library
 
 FORMATS = ("epub", "md", "txt", "json", "html", "zip")
-KIND_LABEL = {"book": "Book", "articles": "Articles", "wiki": "Wikipedia", "mirror": "Website"}
+KIND_LABEL = {"book": "Book", "articles": "Articles", "wiki": "Wikipedia", "mirror": "Website", "brief": "Production brief"}
 
 
 def _replacer(item: Item):

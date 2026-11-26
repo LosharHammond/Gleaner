@@ -24,7 +24,7 @@ async def run_archive(ctx: JobContext) -> None:
     ps = PageSession(session, ctx.ui)
     ctx.ui.set_units(["open", "screenshot", "mhtml", "pdf", "text"])
     ctx.ui.unit("open", "active")
-    await with_retries(ctx, "page", lambda: ps.goto(url))
+    await with_retries(ctx, "page", lambda: ps.goto(url), session=ps.session)
     await ps.scroll_through(25)
     await ps.settle(3000)
     title = clean_title(await ps.title()) or urlparse(url).hostname or "Page"

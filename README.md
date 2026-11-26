@@ -6,6 +6,27 @@ It runs on your computer and opens as a web page in your browser. It reads sites
 
 ![Gleaner's library](docs/assets/library.webp)
 
+## Create: research for creators
+
+For TikTokers, YouTubers, podcasters and anyone making content. Work through three steps:
+
+1. **Who and where:** pick an audience, a country and a platform (TikTok, Shorts, Reels, YouTube, X or podcast).
+2. **Look at the evidence:**
+   - Leave the topic empty to see what people in that country are reading on Wikipedia, watching on YouTube and listening to on podcasts today.
+   - Or type a topic to see:
+     - its interest trend (Wikipedia views, this week vs last);
+     - the top YouTube videos on it from the last 30 days;
+     - news coverage from that country's press;
+     - podcast episodes about it.
+   - Every example has a date and a source link. Tick the ones you want to use, then choose one of the suggested angles, each with the reason it's suggested.
+3. **Get a production brief:**
+   - The brief includes hook options, an outline with timings, a script, a shot list, on-screen text, a caption with hashtags, and a "before you post" checklist with the sources.
+   - Choose how you'll make it: **filming on a phone**, **AI-generated video** (each shot becomes a ready-to-use generation prompt), **voice-over with visuals**, or **talking to camera**.
+   - Briefs work with no AI, using built-in templates. Add an AI writer in Settings for full scripts: Claude, OpenAI, or a free local model through Ollama.
+   - Save briefs to the library, or export them as PDF, Markdown or EPUB.
+
+Trend data comes only from official public sources: Wikimedia's per-country page views, the YouTube Data API (free key), Apple's podcast charts and GDELT news. TikTok and Instagram don't offer public trend data to apps.
+
 ## Discover: one search for watching, listening and reading
 
 Type anything and Gleaner searches these official, public sources at the same time, showing the results as rows you can play or open without leaving the app:
@@ -158,6 +179,7 @@ python -m gleaner --no-browser --port 7878
 
 - `gleaner/server.py`: local API (Starlette) with live Server-Sent Events. It only answers requests for `127.0.0.1`/`localhost`. Every change request needs the `X-Gleaner: 1` header and cross-site origins are refused, so other websites can't drive it.
 - `gleaner/jobs.py`: job queue in three lanes (browser, network, local), with pacing, countdowns and security-check events.
+- `gleaner/ideas.py`: Create. Country signals, topic evidence, angle suggestions and production briefs (templates or an AI writer).
 - `gleaner/discover.py`: the Discover sources (official public APIs) and the official-player embeds for pasted links.
 - `gleaner/modes/`: one module per kind of thing to keep (`book`, `articles`, `wiki`, `podcast`, `media`, `files`, `archive`, `mirror`).
 - `gleaner/core.py`: the WTR-LAB engine (API interception, glossary handling, Cloudflare and in-page security-check guard).

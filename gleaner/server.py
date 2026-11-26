@@ -636,6 +636,46 @@ def create_app(library: Library) -> Starlette:
         library.save(item)
         return JSONResponse({"ok": True})
 
+    # ------------------------------------------------------------------ create (creator research)
+    async def api_ideas_signals(request: Request) -> Response:
+        from .ideas import country_signals
+
+        country = (request.query_params.get("country") or "US").strip()[:2]
+        return JSONResponse(await country_signals(country, library.settings()))
+
+    async def api_ideas_topic(request: Request) -> Response:
+        from .ideas import topic_evidence
+
+        p = request.query_params
+        topic = (p.get("topic") or "").strip()
+        if not topic:
+            return error("Type a topic first.")
+        return JSONResponse(await topic_evidence(topic, (p.get("country") or "US")[:2], p.get("country_name", ""),
+                                                 (p.get("lang") or "en")[:12], library.settings()))
+
+    async def api_ideas_brief(request: Request) -> Response:
+        from .ideas import make_brief
+
+        req = await body(request)
+        if not (req.get("topic") or "").strip():
+            return error("Choose a topic first.")
+        return JSONResponse(await make_brief(req, library.settings()))
+
+    async def api_ideas_save(request: Request) -> Response:
+        from .ideas import brief_html
+
+        b = (await body(request)).get("brief") or {}
+        if not b.get("title"):
+            return error("Nothing to save.")
+        html, paragraphs = brief_html(b)
+        item = library.new_item("brief", b["title"][:200], "gleaner:brief", author=b.get("platform", ""),
+                                description=f"{b.get('platform')} · {b.get('production')} · for {b.get('audience')}")
+        item.data["brief"] = b
+        library.save(item)
+        library.write_chapter(item.id, 1, {"title": b["title"], "html": html, "paragraphs": paragraphs})
+        manager.broadcast({"type": "library"})
+        return JSONResponse({"item_id": item.id})
+
     routes = [
         Route("/", index),
         Route("/api/state", api_state),
@@ -662,6 +702,10 @@ def create_app(library: Library) -> Starlette:
         Route("/api/podcasts/search", api_podcast_search),
         Route("/api/tts/voices", api_voices),
         Route("/api/discover/sources", api_discover_sources),
+        Route("/api/ideas/signals", api_ideas_signals),
+        Route("/api/ideas/topic", api_ideas_topic),
+        Route("/api/ideas/brief", api_ideas_brief, methods=["POST"]),
+        Route("/api/ideas/save", api_ideas_save, methods=["POST"]),
         Route("/api/discover/search", api_discover_search),
         Route("/api/discover/read", api_discover_read),
         Route("/api/discover/podcast", api_discover_podcast),

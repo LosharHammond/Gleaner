@@ -139,7 +139,13 @@ class BrowserManager:
                 self.last_error = str(exc).splitlines()[0]
                 raise
             self.last_error = None
+            self.session.reopen = self._reopen
             return self.session
+
+    async def _reopen(self) -> BrowserSession:
+        """Used by a job whose browser was closed: reconnect (relaunching Chrome if allowed)."""
+        await self._drop()
+        return await self.ensure()
 
     async def _drop(self) -> None:
         if self.session is not None:

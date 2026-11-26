@@ -52,9 +52,9 @@ function fmtDuration(s) {
   const m = Math.floor(s / 60), r = s % 60;
   return m ? `${m}:${String(r).padStart(2, "0")}` : `${r}s`;
 }
-const KIND = { links: "Watch list", book: "Book", articles: "Articles", wiki: "Wikipedia", mirror: "Website", files: "Files", podcast: "Podcast", media: "Free media", archive: "Page copy" };
+const KIND = { brief: "Brief", links: "Watch list", book: "Book", articles: "Articles", wiki: "Wikipedia", mirror: "Website", files: "Files", podcast: "Podcast", media: "Free media", archive: "Page copy" };
 const JOBKIND = { book: "Book", articles: "Articles", wiki: "Wikipedia", archive: "Exact copy", scan: "Find files", download_files: "Files", podcast: "Podcast", ia_item: "Internet Archive", mirror: "Whole site", audiobook: "Audiobook", check: "Check for new" };
-const TEXT_KINDS = new Set(["book", "articles", "wiki", "mirror"]);
+const TEXT_KINDS = new Set(["book", "articles", "wiki", "mirror", "brief"]);
 const store = { jobs: new Map(), state: null, items: null, challenge: null };
 
 async function api(path, { method = "GET", body } = {}) {
@@ -80,6 +80,7 @@ function stalks(job, max = 240) {
   const units = job.units || [];
   const wrap = h("div", { class: "stalks", role: "img", "aria-label": `${job.done || 0} of ${job.total || units.length} done` });
   if (!units.length) {
+    if (["done", "failed", "cancelled"].includes(job.status)) return h("div");
     for (let i = 0; i < 24; i++) wrap.append(h("i", { dataset: { s: job.status === "done" ? "ok" : (i === 0 && job.status !== "queued" ? "active" : "pending") } }));
     return wrap;
   }
@@ -624,6 +625,156 @@ routes.discover = async (parts, query) => {
   return { el };
 };
 
+// ------------------------------------------------------------------ Create (creator research → production brief)
+const COUNTRY_CODES = "AE AR AT AU BD BE BG BO BR CA CH CL CM CN CO CR CZ DE DK DO DZ EC EE EG ES ET FI FR GB GH GR GT HK HN HR HU ID IE IL IN IQ IR IS IT JM JO JP KE KH KR KW KZ LB LK LT LU LV MA MX MY NG NI NL NO NP NZ OM PA PE PH PK PL PR PT PY QA RO RS RU RW SA SE SG SI SK SN SV TH TN TR TW TZ UA UG US UY UZ VE VN ZA ZM ZW".split(" ");
+const regionName = (() => { try { const d = new Intl.DisplayNames(["en"], { type: "region" }); return (c) => d.of(c) || c; } catch (e) { return (c) => c; } })();
+const PLATFORM_LABEL = { tiktok: "TikTok", shorts: "YouTube Shorts", reels: "Instagram Reels", youtube: "YouTube video", x: "X video", podcast: "Podcast" };
+const PRODUCTION_LABEL = { phone: "Filming on a phone", ai: "AI-generated video", voiceover: "Voice-over with visuals", talking: "Talking to camera" };
+const AUDIENCES = ["Students", "Young professionals", "Parents", "Small business owners", "Gamers", "Football fans", "Fitness beginners", "Foodies"];
+function chipGroup(options, value, onchange) {
+  const box = h("div", { class: "chips", role: "group" });
+  const draw = (v) => box.replaceChildren(...Object.entries(options).map(([k, l]) => h("button", { type: "button", class: "chip", "aria-pressed": String(k === v), onclick: () => { draw(k); onchange(k); } }, l)));
+  draw(value);
+  return box;
+}
+function sparkline(series) {
+  if (!series?.length) return h("div");
+  const max = Math.max(...series.map((p) => p.views), 1), w = 300, hgt = 56;
+  const pts = series.map((p, i) => `${(i / Math.max(series.length - 1, 1)) * w},${hgt - 4 - (p.views / max) * (hgt - 8)}`).join(" ");
+  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  el.setAttribute("viewBox", `0 0 ${w} ${hgt}`); el.setAttribute("preserveAspectRatio", "none"); el.setAttribute("role", "img");
+  el.setAttribute("aria-label", `Daily Wikipedia views over ${series.length} days`);
+  el.innerHTML = `<polyline points="${pts}" fill="none" stroke="#B58A1E" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+  return el;
+}
+const fmtMetric = (e) => e.metric == null ? "" : e.metric_label === "chart position" ? `#${e.metric}` : `${fmtNum(e.metric)} ${e.metric_label}`;
+routes.create = async (parts, query) => {
+  const st = store.state || await api("/api/state");
+  const defaultCountry = (navigator.language.split("-")[1] || "US").toUpperCase();
+  const prefs = store_get("create", { audience: "", country: COUNTRY_CODES.includes(defaultCountry) ? defaultCountry : "US", platform: "tiktok", production: "phone", language: "English" });
+  const savePrefs = () => store_set("create", prefs);
+  let research = null, angle = null, selected = new Set();
+  const audience = h("input", { type: "text", value: prefs.audience, placeholder: "Who is it for? e.g. university students in Accra", "aria-label": "Audience", oninput: (e) => { prefs.audience = e.target.value; savePrefs(); } });
+  const country = h("select", { "aria-label": "Country", onchange: (e) => { prefs.country = e.target.value; savePrefs(); } },
+    COUNTRY_CODES.map((c) => [c, regionName(c)]).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => h("option", { value: c, selected: c === prefs.country }, n)));
+  const topic = h("input", { type: "search", placeholder: "Topic (optional) — leave empty to see what people there are looking at today", "aria-label": "Topic", value: query.get("topic") || "" });
+  const step2 = h("section", { class: "step dim" }, h("header", {}, h("b", {}, "2"), h("h2", {}, "Look at the evidence"), h("span", {}, "Dated examples with links, so you can check them.")), h("p", { class: "muted" }, "Your results appear here."));
+  const step3 = h("section", { class: "step dim" }, h("header", {}, h("b", {}, "3"), h("h2", {}, "Get a production brief"), h("span", {}, "Hook, script, shot list and caption.")), h("p", { class: "muted" }, "Pick a topic and an angle first."));
+  const go = h("button", { class: "btn gold", type: "button", onclick: () => run() }, "Find ideas");
+  topic.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+
+  async function run() {
+    const t = topic.value.trim();
+    step2.classList.remove("dim");
+    const body = h("div", {}, h("p", { class: "muted" }, t ? `Checking Wikipedia, YouTube, news and podcasts for “${t}”…` : `Checking what people in ${regionName(prefs.country)} are reading, watching and listening to…`));
+    step2.replaceChildren(step2.firstChild, body);
+    try {
+      if (!t) {
+        const sig = await api(`/api/ideas/signals?country=${prefs.country}`);
+        const item = (sec, e, i) => h("li", {}, h("span", { class: "rank" }, i + 1),
+          h("div", {}, h("a", { href: e.url, target: "_blank", rel: "noopener" }, e.title), h("small", {}, [fmtMetric(e), e.date, e.detail].filter(Boolean).join(" · "))),
+          h("button", { class: "btn small ghost", type: "button", onclick: () => { topic.value = sec.id === "youtube" ? e.title.split(/[|\-–(]/)[0].trim() : e.title; run(); } }, "Research"));
+        const column = (sec) => h("div", {}, h("h3", {}, sec.label),
+          sec.error
+            ? h("p", { class: "muted small" }, sec.error, sec.error.includes("Settings") ? [" ", h("a", { href: "#/settings" }, "Open Settings")] : null)
+            : h("ol", { class: "evlist" }, sec.items.slice(0, 12).map((e, i) => item(sec, e, i))));
+        body.replaceChildren(
+          h("p", { class: "muted small" }, `What people in ${regionName(prefs.country)} are paying attention to (checked ${sig.checked.replace("T", " ")}). Pick anything to research it.`),
+          h("div", { class: "sig" }, sig.sections.map(column)));
+        return;
+      }
+      research = await api(`/api/ideas/topic?topic=${encodeURIComponent(t)}&country=${prefs.country}&country_name=${encodeURIComponent(regionName(prefs.country))}&lang=en`);
+      drawEvidence(body);
+      drawBriefStep();
+    } catch (e) { body.replaceChildren(h("div", { class: "note bad" }, e.message)); }
+  }
+
+  function drawEvidence(body) {
+    const r = research;
+    selected = new Set();
+    const m = r.momentum;
+    const mom = m ? h("div", { class: "momentum" },
+      h("div", {}, h("div", { class: "big " + (m.change > 0 ? "up" : m.change < 0 ? "down" : "") }, m.change == null ? "—" : `${m.change > 0 ? "+" : ""}${m.change}%`),
+        h("div", { class: "small muted" }, "Wikipedia interest, last 7 days vs the 7 before")),
+      h("div", {}, sparkline(m.series), h("div", { class: "small muted" }, h("a", { href: m.url, target: "_blank", rel: "noopener" }, m.article), ` — ${fmtNum(m.last7)} views this week. ${m.description || ""}`)))
+      : h("p", { class: "muted small" }, "No matching Wikipedia article, so there's no interest trend for this topic.");
+    const lists = h("div", { class: "sig" }, r.sections.map((sec) => h("div", {}, h("h3", {}, sec.label),
+      sec.error ? h("p", { class: "muted small" }, sec.error) : !sec.items.length ? h("p", { class: "muted small" }, "Nothing found.") :
+      h("ul", { class: "evlist" }, sec.items.slice(0, 8).map((e, i) => {
+        const id = e.url; if (i < 3) selected.add(id);
+        const box = h("input", { type: "checkbox", checked: i < 3, "aria-label": "Use as evidence in the brief", onchange: (ev) => { ev.target.checked ? selected.add(id) : selected.delete(id); } });
+        return h("li", {}, box, h("div", {}, h("a", { href: e.url, target: "_blank", rel: "noopener" }, e.title), h("small", {}, [e.detail, e.date, fmtMetric(e)].filter(Boolean).join(" · "))), h("span"));
+      })))));
+    angle = r.angles[0]?.title || r.topic;
+    const angleBox = h("div", { class: "angles", role: "group" });
+    const custom = h("input", { type: "text", placeholder: "Or write your own angle", "aria-label": "Your own angle", oninput: (e) => { if (e.target.value.trim()) { angle = e.target.value.trim(); $$(".angle", angleBox).forEach((b) => b.setAttribute("aria-pressed", "false")); } } });
+    angleBox.append(...r.angles.map((a, i) => h("button", { type: "button", class: "angle", "aria-pressed": String(i === 0), onclick: (ev) => { angle = a.title; custom.value = ""; $$(".angle", angleBox).forEach((b) => b.setAttribute("aria-pressed", "false")); ev.currentTarget.setAttribute("aria-pressed", "true"); } },
+      h("b", {}, a.title), h("span", {}, a.why))));
+    body.replaceChildren(h("p", { class: "muted small" }, `Checked ${r.checked.replace("T", " ")}. Ticked items go into your brief as sources.`), mom, lists,
+      h("h3", { style: { margin: "26px 0 6px" } }, "Choose an angle"), angleBox, h("div", { style: { marginTop: "10px" } }, custom));
+  }
+
+  function drawBriefStep() {
+    step3.classList.remove("dim");
+    const out = h("div");
+    const lang = h("input", { type: "text", value: prefs.language, "aria-label": "Language of the script", style: { maxWidth: "200px" }, oninput: (e) => { prefs.language = e.target.value; savePrefs(); } });
+    const writer = st.settings.llm_provider && st.settings.llm_provider !== "none" ? `Written by your AI writer (${st.settings.llm_provider}).` : "Written with built-in templates. Add an AI writer in Settings for better scripts.";
+    const btn = h("button", { class: "btn gold", type: "button", onclick: async () => {
+      btn.disabled = true; out.replaceChildren(h("p", { class: "muted" }, "Writing your brief…"));
+      const evidence = research.sections.flatMap((s) => s.items).filter((e) => selected.has(e.url));
+      if (research.momentum) evidence.unshift({ title: `Wikipedia: ${research.momentum.article} (${research.momentum.last7} views in the last 7 days)`, url: research.momentum.url, source: "wikipedia", date: research.momentum.series.at(-1)?.date });
+      try {
+        const brief = await api("/api/ideas/brief", { method: "POST", body: { topic: research.topic, angle, audience: prefs.audience, country_name: regionName(prefs.country),
+          platform: prefs.platform, production: prefs.production, language: prefs.language, evidence } });
+        out.replaceChildren(briefView(brief));
+      } catch (e) { out.replaceChildren(h("div", { class: "note bad" }, e.message)); }
+      btn.disabled = false; btn.textContent = "Write it again";
+    } }, "Write the brief");
+    step3.replaceChildren(step3.firstChild,
+      h("div", { class: "stack" },
+        h("div", { class: "field" }, h("span", {}, "How will you make it?"), chipGroup(PRODUCTION_LABEL, prefs.production, (v) => { prefs.production = v; savePrefs(); })),
+        h("label", { class: "field" }, h("span", {}, "Script language"), lang),
+        h("div", { class: "row" }, btn, h("span", { class: "muted small" }, writer))), out);
+  }
+
+  function briefView(b) {
+    const text = () => [b.title, `${b.platform} — ${b.format}`, "", "HOOKS", ...b.hooks.map((x, i) => `${i + 1}. ${x}`), "", "OUTLINE", ...b.outline.map((o) => `${o.time} ${o.beat}: ${o.content}`),
+      "", "SCRIPT", ...b.script, "", "SHOTS", ...b.shots.map((s) => `${s.shot}: ${s.what} — ${s.how}`), "", "CAPTION", b.caption, b.hashtags.join(" "), "", "SOURCES", ...b.sources.map((s) => `${s.title} (${s.date || "undated"}) ${s.url}`)].join("\n");
+    return h("div", { class: "brief" },
+      b.warning ? h("div", { class: "note" }, b.warning) : null,
+      h("h2", { style: { fontSize: "26px", marginTop: 0 } }, b.title),
+      h("p", { class: "muted" }, `${b.platform} · ${b.format} · ${b.production} · for ${b.audience}`),
+      h("div", { class: "actions" },
+        h("button", { class: "btn gold", type: "button", onclick: async (e) => { e.currentTarget.disabled = true; const r = await api("/api/ideas/save", { method: "POST", body: { brief: b } }); toast("Saved to your library."); location.hash = `#/library/${r.item_id}`; } }, "Save to library"),
+        h("button", { class: "btn ghost", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(text()); toast("Copied."); } catch (e) { toast("Couldn't copy — select the text instead.", true); } } }, "Copy as text")),
+      h("h2", {}, "Hook options"), h("ol", {}, b.hooks.map((x) => h("li", {}, x))),
+      h("h2", {}, "Outline"), h("table", {}, h("tr", {}, h("th", {}, "Time"), h("th", {}, "Beat"), h("th", {}, "What happens")), b.outline.map((o) => h("tr", {}, h("td", {}, o.time), h("td", {}, o.beat), h("td", {}, o.content)))),
+      h("h2", {}, b.script_is_draft ? "Talking points" : "Script"),
+      b.script_is_draft ? h("p", { class: "muted small" }, "Say these in your own words. For a full written script, add an AI writer in ", h("a", { href: "#/settings" }, "Settings"), ".") : null,
+      b.script.map((x) => h("p", {}, x)),
+      h("h2", {}, "Shot list"), h("ol", {}, b.shots.map((s) => h("li", {}, h("b", {}, s.what), h("br"), h("span", { class: "muted" }, s.how)))),
+      h("h2", {}, "On-screen text"), h("ul", {}, b.on_screen_text.map((x) => h("li", {}, x))),
+      h("h2", {}, "Caption"), h("p", {}, b.caption), h("p", { class: "muted" }, b.hashtags.join(" ")),
+      h("h2", {}, "Notes"), h("p", {}, b.platform_notes), h("p", {}, b.production_notes),
+      h("h2", {}, "Before you post"), h("ul", {}, b.checklist.map((x) => h("li", {}, x))),
+      h("h2", {}, "Sources"), b.sources.length ? h("ol", {}, b.sources.map((s) => h("li", {}, h("a", { href: s.url, target: "_blank", rel: "noopener" }, s.title), h("span", { class: "muted small" }, ` — ${s.source} ${s.date || ""}`)))) : h("p", { class: "muted" }, "No sources selected."));
+  }
+
+  const el = h("div", { class: "page wide" },
+    h("h1", {}, "Create"),
+    h("p", { class: "lede" }, "Find what your audience cares about, check the evidence behind it, and leave with a brief you can film, record or generate."),
+    h("div", { class: "steps-row" },
+      h("section", { class: "step" }, h("header", {}, h("b", {}, "1"), h("h2", {}, "Who and where"), h("span", {}, "Your audience, country and platform.")),
+        h("div", { class: "stack" },
+          h("div", { class: "grid2" }, h("label", { class: "field" }, h("span", {}, "Audience"), audience), h("label", { class: "field" }, h("span", {}, "Country"), country)),
+          h("div", { class: "chips" }, AUDIENCES.map((a) => h("button", { type: "button", class: "chip", onclick: () => { audience.value = a; prefs.audience = a; savePrefs(); } }, a))),
+          h("div", { class: "field" }, h("span", {}, "Platform"), chipGroup(PLATFORM_LABEL, prefs.platform, (v) => { prefs.platform = v; savePrefs(); })),
+          h("div", { class: "linkbar", style: { marginTop: "6px" } }, topic, go))),
+      step2, step3));
+  if (topic.value) setTimeout(run, 0);
+  return { el };
+};
+
 // ------------------------------------------------------------------ Activity
 function jobCard(job) {
   const active = ["queued", "running", "challenge"].includes(job.status);
@@ -1007,6 +1158,14 @@ routes.settings = async () => {
           h("label", { class: "field" }, h("span", {}, "YouTube API key"), h("input", { type: "password", value: s.youtube_api_key || "", autocomplete: "off", placeholder: "AIza…", onchange: (e) => save({ youtube_api_key: e.target.value.trim() }) })),
           h("label", { class: "field" }, h("span", {}, "Wikipedia language"), h("input", { type: "text", value: s.discover_language || "en", maxlength: "12", onchange: (e) => save({ discover_language: e.target.value.trim() || "en" }) }))),
         h("div", { class: "chips", style: { marginTop: "16px" } }, discoverSourceChips(s, save))),
+      h("section", { class: "card" }, h("h3", {}, "AI writer (optional)"), h("p", {}, "Create can write briefs with an AI model for much better scripts. Without one, it uses built-in templates. Your key stays on this computer."),
+        h("div", { class: "grid2" },
+          h("label", { class: "field" }, h("span", {}, "AI writer"), h("select", { onchange: (e) => save({ llm_provider: e.target.value }) },
+            [["none", "None — built-in templates"], ["anthropic", "Claude (Anthropic API key)"], ["openai", "OpenAI or compatible (OpenAI, Ollama, LM Studio, OpenRouter…)"]]
+              .map(([v, l]) => h("option", { value: v, selected: s.llm_provider === v }, l)))),
+          h("label", { class: "field" }, h("span", {}, "API key"), h("input", { type: "password", value: s.llm_api_key || "", autocomplete: "off", placeholder: "Not needed for a local Ollama", onchange: (e) => save({ llm_api_key: e.target.value.trim() }) })),
+          h("label", { class: "field" }, h("span", {}, "Model"), h("input", { type: "text", value: s.llm_model || "", placeholder: "e.g. claude-sonnet-5-5, gpt-4o-mini, llama3.1", onchange: (e) => save({ llm_model: e.target.value.trim() }) })),
+          h("label", { class: "field" }, h("span", {}, "Address (OpenAI-compatible only)"), h("input", { type: "text", value: s.llm_base_url || "", placeholder: "https://api.openai.com/v1  or  http://localhost:11434/v1", onchange: (e) => save({ llm_base_url: e.target.value.trim() }) })))),
       h("section", { class: "card" }, h("h3", {}, "Pace"), h("p", {}, "Waiting between pages keeps sites from blocking you. Books default to 30 seconds; going much faster usually triggers more security checks."),
         h("div", { class: "grid2" },
           h("label", { class: "field" }, h("span", {}, "Between chapters (seconds)"), num(s.delays.book, (v) => save({ delays: { book: Math.max(5, v) } }), { min: "5" })),

@@ -80,7 +80,7 @@ async def check_item(ctx: JobContext, item: Item) -> tuple[int, dict[str, Any] |
                         item.data["next_url"] = next_url
             new = 1 if next_url else 0
         else:
-            plan = await with_retries(ctx, "contents page", lambda: analyze(ps, item.source_url))
+            plan = await with_retries(ctx, "contents page", lambda: analyze(ps, item.source_url), session=ps.session)
             item = plan_to_item(library, plan, item)
             new = sum(1 for r in item.data["refs"] if r["n"] > have)
         item.data["new_available"] = new
@@ -134,5 +134,8 @@ async def run_check(ctx: JobContext) -> None:
             kind = {"book": "book", "podcast": "download_files", "articles": "articles"}[item.kind]
             submit(ctx.manager, kind, follow_up, title=item.title)
             ctx.ui.log(f"Queued download of the new {'chapters' if item.kind == 'book' else 'items'} for {item.title}")
-    ctx.job.result = f"{found} new across {len(items)} item(s)"
+    if not items:
+        ctx.job.result = "Nothing is being followed yet — turn on “Check for new content every day” on a book, feed or podcast."
+    else:
+        ctx.job.result = f"{found} new across {len(items)} item(s)"
     ctx.manager.library.root.joinpath(".last_check").write_text(str(time.time()))
