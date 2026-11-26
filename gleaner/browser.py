@@ -13,6 +13,7 @@ from typing import Any
 from playwright.async_api import Browser, Playwright, async_playwright
 from playwright.async_api import Error as PlaywrightError
 
+from .awake import CHROME_BACKGROUND_FLAGS
 from .core import BrowserSession, SessionError, chrome_launch_help
 from .library import Library
 
@@ -59,7 +60,7 @@ def launch_debug_chrome(cdp_url: str) -> str:
         raise SessionError("Could not find Chrome or Edge on this computer. Install Google Chrome, then try again.")
     port = cdp_url.rsplit(":", 1)[-1].strip("/") or "9222"
     args = [exe, f"--remote-debugging-port={port}", f"--user-data-dir={chrome_profile_dir()}", "--no-first-run",
-            "about:blank"]
+            *CHROME_BACKGROUND_FLAGS, "about:blank"]
     flags = 0
     if platform.system() == "Windows":
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
@@ -109,7 +110,8 @@ class BrowserManager:
             try:
                 if settings["browser_mode"] == "profile":
                     profile = self.library.root / ".browser-profile"
-                    context = await pw.chromium.launch_persistent_context(str(profile), headless=False, no_viewport=True)
+                    context = await pw.chromium.launch_persistent_context(str(profile), headless=False, no_viewport=True,
+                                                                          args=CHROME_BACKGROUND_FLAGS)
                     page = context.pages[0] if context.pages else await context.new_page()
                     self.session = BrowserSession(context, page, "profile", True)
                 else:

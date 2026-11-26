@@ -13,6 +13,7 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
+from .awake import keep_awake
 from .browser import BrowserManager
 from .library import Library
 
@@ -297,6 +298,7 @@ class JobManager:
 
     async def _run(self, job: Job) -> None:
         ctx = JobContext(job, self)
+        keep_awake.acquire()   # stop the computer from sleeping while this job runs
         job.status = "running"
         job.started = time.time()
         self.publish(job)
@@ -314,6 +316,7 @@ class JobManager:
             ctx.ui.log(f"✗ {job.error}", "error")
             ctx.ui.log(traceback.format_exc(limit=3), "debug")
         finally:
+            keep_awake.release()
             self._cleanup_empty_item(job)
             job.finished = time.time()
             job.countdown_until = None

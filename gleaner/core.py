@@ -1143,7 +1143,7 @@ class BrowserSession:
 def chrome_launch_help() -> str:
     return (
         "Start Chrome with remote debugging (use a dedicated profile dir; Chrome 136+ ignores the flag on the default profile):\n"
-        '  Windows : & "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\\wtr-chrome"\n'
+        '  Windows : & "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --remote-debugging-port=9222 --user-data-dir="$env:LOCALAPPDATA\\wtr-chrome" --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding\n'
         '  macOS   : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 --user-data-dir="$HOME/.wtr-chrome"\n'
         '  Linux   : google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.wtr-chrome"\n'
         "Then check http://localhost:9222/json/version opens, or use --profile-dir ./chrome_profile instead."
@@ -1156,6 +1156,8 @@ async def open_session(pw: Playwright, args: argparse.Namespace) -> BrowserSessi
             "user_data_dir": str(Path(args.profile_dir).expanduser().resolve()),
             "headless": bool(args.headless),
             "no_viewport": True,
+            "args": ["--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+                     "--disable-renderer-backgrounding"],
         }
         if args.channel:
             kwargs["channel"] = args.channel
@@ -1694,6 +1696,15 @@ async def run(args: argparse.Namespace, console: Console) -> int:
         console.print(f"[yellow]Minimum delay lowered to {args.min_delay:.1f}s — please be gentle with the site.[/yellow]")
 
     failed: list[tuple[int, str]] = []
+    downloaded = skipped = 0
+    from .awake import keep_awake
+
+    with keep_awake:
+        return await _run_download(args, console, novel_url, slug, out_dir, chapters_dir, failed)
+
+
+async def _run_download(args: argparse.Namespace, console: Console, novel_url: str, slug: str, out_dir: Path,
+                        chapters_dir: Path, failed: list[tuple[int, str]]) -> int:
     downloaded = skipped = 0
     async with async_playwright() as pw:
         try:
