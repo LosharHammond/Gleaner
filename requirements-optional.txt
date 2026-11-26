@@ -1,0 +1,4 @@
+# Smaller MP3 audiobooks (otherwise Gleaner uses ffmpeg if installed, or keeps WAV/M4A files)
+lameenc>=1.7
+# Run the test suite
+pytest>=8

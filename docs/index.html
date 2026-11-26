@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gleaner — keep what you read, offline</title>
+<meta name="description" content="Gleaner is a free, open-source app that saves novels, articles, Wikipedia, podcasts, open media and whole pages to your own computer — to read, listen to and keep offline.">
+<meta property="og:title" content="Gleaner — keep what you read, offline">
+<meta property="og:description" content="Paste a link. Gleaner saves it to your library as an e-book, audio or an exact copy. Free and open source.">
+<meta property="og:image" content="assets/library.webp">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231F2547'/%3E%3Cg stroke='%23E0B23D' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M9 25V12'/%3E%3Cpath d='M14 25V8'/%3E%3Cpath d='M19 25V10'/%3E%3Cpath d='M24 25V14'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Spectral:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --dusk: #1F2547; --dusk-2: #2A3160; --dusk-3: #3A4278; --paper: #F3F4F8; --ink: #1C2033; --muted: #5D6480; --line: #DCDFEA;
+  --straw: #E0B23D; --straw-soft: #F4E6BC; --field: #3E7A5E;
+  --serif: "Spectral", "Iowan Old Style", Georgia, serif; --sans: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; font: 17px/1.6 var(--sans); color: var(--ink); background: var(--paper); }
+a { color: var(--dusk-3); }
+:focus-visible { outline: 3px solid var(--straw); outline-offset: 3px; border-radius: 4px; }
+.wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.1; margin: 0; }
+
+/* hero */
+.hero { background: var(--dusk); color: #fff; position: relative; overflow: hidden; }
+.top { display: flex; align-items: center; justify-content: space-between; padding: 26px 0; }
+.logo { display: flex; align-items: center; gap: 10px; font: 600 24px var(--serif); color: #fff; text-decoration: none; }
+.logo svg { width: 30px; height: 30px; }
+.top nav { display: flex; gap: 26px; font-size: 15px; }
+.top nav a { color: #C9CCE0; text-decoration: none; }
+.top nav a:hover { color: #fff; }
+.hero-body { padding: 70px 0 0; display: grid; gap: 26px; max-width: 760px; }
+.hero h1 { font-size: clamp(44px, 7vw, 86px); letter-spacing: -.015em; }
+.hero p { font-size: 20px; color: #D3D6EA; max-width: 34em; margin: 0; }
+.cta { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 26px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 17px; }
+.btn.gold { background: var(--straw); color: var(--dusk); }
+.btn.gold:hover { background: #EAC155; }
+.btn.line { color: #fff; border: 1.5px solid rgba(255,255,255,.35); }
+.btn.line:hover { border-color: #fff; }
+.small-print { font-size: 14px; color: #9EA3C3; }
+
+/* the field: one stalk per chapter, filling gold once on load */
+.field { display: flex; align-items: flex-end; gap: 5px; height: 190px; margin-top: 64px; }
+.field i { flex: 1; min-width: 3px; border-radius: 4px 4px 0 0; background: var(--dusk-3); height: var(--h); transform-origin: bottom;
+  animation: rise .9s cubic-bezier(.2,.7,.2,1) both, ripen .35s ease forwards; animation-delay: calc(var(--i) * 18ms), calc(900ms + var(--i) * 38ms); }
+@keyframes rise { from { transform: scaleY(.05); } to { transform: scaleY(1); } }
+@keyframes ripen { to { background: var(--straw); } }
+.field-caption { display: flex; justify-content: space-between; font-size: 13px; color: #9EA3C3; padding: 10px 0 22px; border-top: 1px solid rgba(255,255,255,.12); }
+@media (prefers-reduced-motion: reduce) { .field i { animation: none; background: var(--straw); } }
+
+/* sections */
+section { padding: 96px 0 0; }
+.intro { display: grid; grid-template-columns: 1fr 1.2fr; gap: 60px; align-items: start; }
+.intro h2, .section-head h2 { font-size: clamp(32px, 4vw, 46px); }
+.intro p { color: var(--muted); font-size: 19px; margin: 0; }
+.kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0; margin-top: 56px; border-top: 1px solid var(--line); }
+.kind { padding: 28px 28px 30px 0; border-bottom: 1px solid var(--line); }
+.kind h3 { font-size: 23px; margin-bottom: 8px; }
+.kind p { margin: 0; color: var(--muted); }
+.shot { margin-top: 56px; border-radius: 16px; overflow: hidden; box-shadow: 0 30px 80px -30px rgba(31,37,71,.45); border: 1px solid var(--line); background: #fff; }
+.shot img { display: block; width: 100%; height: auto; }
+.gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; }
+.gallery figure { margin: 0; }
+.gallery figcaption, .shot + p { font-size: 14px; color: var(--muted); margin-top: 10px; }
+.section-head { display: grid; gap: 14px; max-width: 680px; }
+.section-head p { color: var(--muted); margin: 0; font-size: 18px; }
+.steps { list-style: none; padding: 0; margin: 48px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; counter-reset: s; }
+.steps li { counter-increment: s; padding-top: 22px; border-top: 3px solid var(--straw); }
+.steps li::before { content: counter(s); font: 600 40px/1 var(--serif); color: var(--straw-deep, #B58A1E); display: block; margin-bottom: 12px; }
+.steps h3 { font-size: 21px; margin-bottom: 8px; }
+.steps p { margin: 0; color: var(--muted); }
+.extras { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px 40px; margin-top: 48px; }
+.extras div b { display: block; font: 600 19px var(--serif); margin-bottom: 4px; }
+.extras div span { color: var(--muted); font-size: 16px; }
+.install { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 36px 40px; margin-top: 44px; }
+.os { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+.os button { font: 700 15px var(--sans); background: none; border: 0; padding: 10px 16px; cursor: pointer; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.os button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--straw); }
+pre { background: var(--dusk); color: #E6E8F5; padding: 20px 22px; border-radius: 12px; overflow-x: auto; font: 14.5px/1.7 var(--mono); margin: 0; }
+pre .c { color: #8E94BA; }
+.install p { color: var(--muted); }
+.limits { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; }
+.limits h2 { font-size: clamp(32px, 4vw, 46px); margin-bottom: 16px; }
+.limits ul { margin: 18px 0 0; padding-left: 20px; color: var(--muted); }
+.limits li { margin-bottom: 8px; }
+footer { margin-top: 110px; background: var(--dusk); color: #A9AECB; padding: 44px 0; font-size: 15px; }
+footer .wrap { display: flex; justify-content: space-between; gap: 30px; flex-wrap: wrap; }
+footer a { color: #fff; }
+@media (max-width: 800px) {
+  .top nav { display: none; }
+  .intro, .limits, .gallery { grid-template-columns: 1fr; gap: 28px; }
+  .steps { grid-template-columns: 1fr; }
+  .install { padding: 24px 20px; }
+  .field { height: 120px; gap: 3px; }
+}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="top">
+      <a class="logo" href="#"><svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="#E0B23D" stroke-width="3" stroke-linecap="round"><path d="M10 33V17"/><path d="M17 33V9"/><path d="M24 33V12"/><path d="M31 33V19"/></svg>Gleaner</a>
+      <nav aria-label="Page"><a href="#what">What it keeps</a><a href="#how">How it works</a><a href="#install">Install</a><a class="repo-link" href="#install">GitHub</a></nav>
+    </div>
+    <div class="hero-body">
+      <h1>Keep what you read.</h1>
+      <p>Search open video, music, podcasts, live radio, books, news and Wikipedia in one place and play it all right there. Keep what you like — serials, articles, podcasts, free films and exact copies of pages — on your own computer.</p>
+      <div class="cta">
+        <a class="btn gold" href="#install">Install Gleaner — it's free</a>
+        <a class="btn line repo-link" href="#install">View the source</a>
+      </div>
+      <p class="small-print">Windows, macOS and Linux · Open source (MIT) · No account, no cloud, no tracking</p>
+    </div>
+    <div class="field" id="field" aria-hidden="true"></div>
+    <div class="field-caption"><span>Chapter 1</span><span>Each stalk is a chapter. Gleaner fills them in as it reads.</span><span id="field-last">Chapter 60</span></div>
+  </div>
+</header>
+
+<main>
+  <section id="what" class="wrap">
+    <div class="intro">
+      <h2>Search everything. Keep what matters.</h2>
+      <p><b>Discover</b> searches a dozen open sources at once and plays results inside Gleaner — YouTube, TikTok, Spotify and other platforms through their own official players. Or paste any link: Gleaner recognises what you've given it and offers the right way to keep it: a novel's chapter range, a clean article, a whole Wikipedia topic, a podcast's episodes, or the files a page links to. Everything lands in one library on your disk.</p>
+    </div>
+    <div class="shot"><img src="assets/discover.webp" width="1440" height="900" alt="Discover: one search showing results from YouTube, PeerTube, the Internet Archive and podcasts as rows of cards." loading="lazy"></div>
+    <div class="kinds">
+      <div class="kind"><h3>Watch, listen, read — in one search</h3><p>YouTube, PeerTube, the Internet Archive, podcasts, 30,000 radio stations, Openverse, Wikipedia, Project Gutenberg and world news, all playing in place.</p></div>
+      <div class="kind"><h3>Paste links from anywhere</h3><p>TikTok, Instagram, X, Spotify, SoundCloud, Vimeo and Twitch links play in their official players and can be saved to your watch list.</p></div>
+      <div class="kind"><h3>Novels and serials</h3><p>Point it at a contents page and pick a chapter range. It reads in order, keeps titles, and can fetch new chapters every morning.</p></div>
+      <div class="kind"><h3>Articles and news</h3><p>Any article becomes clean text without menus or ads. Give it a news feed and it builds a daily digest e-book.</p></div>
+      <div class="kind"><h3>Wikipedia</h3><p>One article plus the pages it links to, a level or two deep, as a single offline book — with the credit Wikipedia asks for.</p></div>
+      <div class="kind"><h3>Podcasts</h3><p>Search by name or paste a feed. Episodes save as ordinary audio files, and new ones can download automatically.</p></div>
+      <div class="kind"><h3>Free films, music and photos</h3><p>Search the Internet Archive and Wikimedia Commons for public-domain and openly licensed media. Each file keeps its licence note.</p></div>
+      <div class="kind"><h3>Exact copies and whole sites</h3><p>A screenshot, PDF and single-file copy of any page — or every page of a docs site, plus one e-book of the lot.</p></div>
+    </div>
+    <div class="shot" style="margin-top:28px"><img src="assets/collect.webp" width="1440" height="900" alt="Gleaner's Collect screen showing a novel's preview with 12 chapters, a cover and chapter-range options." loading="lazy"></div>
+  </section>
+
+  <section id="how" class="wrap">
+    <div class="section-head">
+      <h2>How it works</h2>
+      <p>Gleaner runs on your computer and reads pages through your own Chrome, so sites see an ordinary reader — and when one asks you to prove you're human, you just tick the box.</p>
+    </div>
+    <ol class="steps">
+      <li><h3>Start Gleaner</h3><p>Double-click it. It opens in your browser and starts Chrome for you when a download needs it.</p></li>
+      <li><h3>Paste a link</h3><p>Choose what to keep and how much. Gleaner paces itself — a novel chapter about every 30 seconds — so sites don't block you.</p></li>
+      <li><h3>Read, listen, export</h3><p>Open it in the built-in reader, turn it into an audiobook, or export EPUB, PDF, Markdown, text or JSON.</p></li>
+    </ol>
+    <div class="gallery">
+      <figure><img src="assets/library.webp" width="1440" height="900" alt="The library: covers for books, digests, files, podcasts and saved pages, with reading stats." loading="lazy" style="width:100%;height:auto;border-radius:12px;border:1px solid var(--line)"><figcaption>One library for everything, with full-text search across it all.</figcaption></figure>
+      <figure><img src="assets/reader.webp" width="1440" height="900" alt="The reader showing a chapter in a large serif typeface." loading="lazy" style="width:100%;height:auto;border-radius:12px;border:1px solid var(--line)"><figcaption>A calm reader with light, sepia and night themes, and read-aloud.</figcaption></figure>
+    </div>
+    <div class="extras">
+      <div><b>Audiobooks, offline</b><span>Uses the voices already on your computer. Nothing is uploaded.</span></div>
+      <div><b>Name fixes</b><span>Machine-translated novels spell names three ways? Fix it once; every export follows.</span></div>
+      <div><b>Daily updates</b><span>Follow a novel, feed or podcast and new content arrives each morning.</span></div>
+      <div><b>Resume anywhere</b><span>Every chapter is saved the moment it arrives. Stop and pick up later.</span></div>
+      <div><b>Send to Gleaner</b><span>A bookmark button that sends the page you're on straight into the app.</span></div>
+      <div><b>Your data stays yours</b><span>Plain files in a folder you choose — EPUB, Markdown, JSON — ready for e-readers, notes apps and local AI tools.</span></div>
+    </div>
+  </section>
+
+  <section id="install" class="wrap">
+    <div class="section-head">
+      <h2>Install</h2>
+      <p>You need Python 3.10 or newer and Google Chrome (or Edge). Installing takes a couple of minutes, once.</p>
+    </div>
+    <div class="install">
+      <div class="os" role="tablist">
+        <button role="tab" aria-selected="true" data-os="win">Windows</button>
+        <button role="tab" aria-selected="false" data-os="mac">macOS</button>
+        <button role="tab" aria-selected="false" data-os="linux">Linux</button>
+      </div>
+      <pre data-os="win"><span class="c"># 1. Download the ZIP from GitHub and unzip it, then in that folder:</span>
+python -m pip install -r requirements.txt
+
+<span class="c"># 2. From now on, just double-click</span>
+Gleaner.bat</pre>
+      <pre data-os="mac" hidden><span class="c"># 1. Download the ZIP from GitHub and unzip it, then in Terminal:</span>
+cd ~/Downloads/gleaner
+python3 -m pip install -r requirements.txt
+
+<span class="c"># 2. From now on, double-click Gleaner.command (or run:)</span>
+python3 -m gleaner</pre>
+      <pre data-os="linux" hidden><span class="c"># 1. Clone or unzip, then:</span>
+cd gleaner
+python3 -m pip install -r requirements.txt
+sudo apt install espeak-ng   <span class="c"># optional: audiobooks</span>
+
+<span class="c"># 2. Start it</span>
+./gleaner.sh</pre>
+      <p>Gleaner opens at <code>http://127.0.0.1:7878</code>. It only listens on your own computer.</p>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="limits">
+      <div>
+        <h2>Made for keeping, not taking</h2>
+        <p style="color:var(--muted);font-size:18px">Gleaner is for your own offline reading and for media that's free to share. It paces itself like a person reading, and it leaves some things alone on purpose.</p>
+      </div>
+      <div>
+        <h3>What it won't do</h3>
+        <ul>
+          <li>Download from streaming services such as YouTube, TikTok, Netflix or Spotify — it plays them in their own official players instead.</li>
+          <li>Get around paywalls, logins you don't have, or copy protection.</li>
+          <li>Solve “are you human” checks for you — you do that in your browser.</li>
+          <li>Ignore a site's robots.txt when mirroring.</li>
+        </ul>
+        <p style="color:var(--muted)">Respect each site's terms and the people who write and translate what you read.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Gleaner — free and open source under the MIT licence.</span>
+    <span>Article extraction by Mozilla Readability (Apache 2.0). Browser automation by Playwright. <a class="repo-link" href="#install">Source on GitHub</a></span>
+  </div>
+</footer>
+
+<script>
+// The field: 60 stalks of varying height, ripening left to right once.
+(function () {
+  const field = document.getElementById("field");
+  const n = window.innerWidth < 800 ? 36 : 60;
+  document.getElementById("field-last").textContent = "Chapter " + n;
+  let seed = 7;
+  const rand = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("i");
+    s.style.setProperty("--h", (48 + rand() * 52).toFixed(1) + "%");
+    s.style.setProperty("--i", i);
+    field.appendChild(s);
+  }
+})();
+// OS tabs, defaulting to the visitor's system.
+(function () {
+  const tabs = document.querySelectorAll(".os button");
+  const show = (os) => {
+    tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.os === os)));
+    document.querySelectorAll("pre[data-os]").forEach((p) => { p.hidden = p.dataset.os !== os; });
+  };
+  tabs.forEach((t) => t.addEventListener("click", () => show(t.dataset.os)));
+  const ua = navigator.userAgent;
+  show(/Mac/.test(ua) ? "mac" : /Linux/.test(ua) && !/Android/.test(ua) ? "linux" : "win");
+})();
+// On GitHub Pages (user.github.io/repo/), point the GitHub links at the repository automatically.
+(function () {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+  if (!m) return;
+  const repo = location.pathname.split("/").filter(Boolean)[0] || (m[1] + ".github.io");
+  const url = `https://github.com/${m[1]}/${repo}`;
+  document.querySelectorAll(".repo-link").forEach((a) => { a.href = url; });
+  const gold = document.querySelector(".btn.gold");
+  gold.href = `${url}/archive/refs/heads/main.zip`;
+  gold.textContent = "Download Gleaner — it's free";
+})();
+</script>
+</body>
+</html>

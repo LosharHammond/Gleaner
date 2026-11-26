@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gleaner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231F2547'/%3E%3Cg stroke='%23E0B23D' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M9 25V12'/%3E%3Cpath d='M14 25V8'/%3E%3Cpath d='M19 25V10'/%3E%3Cpath d='M24 25V14'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail" aria-label="Main">
+    <a class="brand" href="#/discover" aria-label="Gleaner home">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><g stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M10 33V17"/><path d="M17 33V9"/><path d="M24 33V12"/><path d="M31 33V19"/></g></svg>
+      <span>Gleaner</span>
+    </a>
+    <nav>
+      <a href="#/discover" data-nav="discover"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Discover</span></a>
+      <a href="#/collect" data-nav="collect"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Collect</span></a>
+      <a href="#/activity" data-nav="activity"><svg viewBox="0 0 24 24"><path d="M4 18h3V9H4zM10.5 18h3V5h-3zM17 18h3v-6h-3z"/></svg><span>Activity</span><b class="badge" id="activity-badge" hidden></b></a>
+      <a href="#/library" data-nav="library"><svg viewBox="0 0 24 24"><path d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 5.2l3.8-1 3.4 15.4-3.8 1z"/></svg><span>Library</span><b class="badge quiet" id="library-badge" hidden></b></a>
+      <a href="#/settings" data-nav="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Settings</span></a>
+    </nav>
+    <div class="rail-foot" id="rail-foot">
+      <div class="mini" id="mini-job" hidden></div>
+      <button class="browser-dot" id="browser-dot" type="button" title="Browser status"><i></i><span>Browser</span></button>
+    </div>
+  </aside>
+  <main id="view" tabindex="-1"></main>
+</div>
+<div class="challenge" id="challenge" role="alertdialog" aria-live="assertive" hidden>
+  <div>
+    <strong>Your browser needs you</strong>
+    <p id="challenge-text">A site is showing a “verify you are human” check.</p>
+    <p class="hint">Switch to the Chrome window, complete the check, and Gleaner carries on by itself.</p>
+  </div>
+  <button type="button" class="btn ghost light" id="challenge-dismiss">Hide</button>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="reader" id="reader" hidden></div>
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Player" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
